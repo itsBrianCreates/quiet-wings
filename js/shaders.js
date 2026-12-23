@@ -86,7 +86,7 @@ const mat = (vs, fs, o = {}) => {
 
 // ------------------------------------------------------------------ solid things: bark, stone, toadstools, doors, the fairy
 // aK: along, around, kind, glow (below zero: moss)
-// kinds: 0 plain, 1 bark, 2 cap, 3 planks, 4 light, 5 gills, 6 glazed, 7 stem (sways), 8 woven, 9 straw
+// kinds: 0 plain, 1 bark, 2 cap, 3 planks, 4 light, 5 gills, 6 glazed, 7 stem (sways), 8 woven, 9 straw, 10 skin
 const SOLID_VS = /* glsl */`
 attribute vec3 aCol; attribute vec4 aK; varying vec3 vN, vW, vC, vL; varying vec4 vK;
 void main(){
@@ -105,6 +105,7 @@ void main(){
   if(vK.z>6.5&&vK.z<7.5&&uPlain<.5){ vec3 ab=uPart.xyz-uEye, q=vW-uEye; float s=clamp(dot(q,ab)/max(dot(ab,ab),.01),0.,1.); if(nz.a*.7+nz.g*.3<smoothstep(1.9,.7,length(q-ab*s))*step(s,.93)) discard; } // a stem dissolves rather than stand between you and her
   float k=vK.z, glow=max(vK.w,0.), moss=max(-vK.w,0.), rough=.45, shine=0.; vec3 alb=vC;
   if(k<.5||k>6.5&&k<7.5) alb*=.82+.38*(nz.b*.55+nz.a*.45);
+  else if(k>9.5){ alb*=.90+.21*(nz.b*.55+nz.a*.45); rough=.16; }
   else if(k<1.5){
     vec4 s=texture2D(uNoise,vec2(vK.x*.013+nz.r*.06,vK.y)), s2=texture2D(uNoise,vec2(vK.x*.030+.3,vK.y*2.+nz.r*.10));
     float f=clamp(s.b*.62+s2.b*.42-.03,0.,1.);
@@ -120,7 +121,9 @@ void main(){
   if(moss>0.) alb=mix(alb,mix(vec3(.24,.33,.13),vec3(.56,.60,.22),nz.a),moss*smoothstep(.40,.60,nz.r+N.y*.38-.06));
   N=normalize(N+(vec3(nz.r,nz.a,nz.b)-.5)*rough);
   float sh=shadowAt(vW+N*.35*uFine+(nz.rab-.5)*.35*uFine,.0009);
-  vec3 c=paint(alb,N,sh)+lamps(alb,vW,N);
+  vec3 c=paint(alb,N,sh);
+  if(k>9.5) c=mix(alb*mix(mix(uDkA,uDkB,.5+.5*N.y),uLitM*.94,.80),alb*uLitM+uLitA,smoothstep(-.35,.80,dot(N,uSun))*sh); // light finds its way under a chin, so a face is never lost in its own shade
+  c+=lamps(alb,vW,N);
   c+=shine*vec3(1.,.96,.86)*uLitM*.5*pow(max(dot(N,normalize(V+uSun)),0.),22.)*(.3+.7*sh);
   c+=alb*glow*mix(.35,1.25,uDusk);
   c*=1.-.26*smoothstep(.55,1.,1.-abs(dot(N,V)));          // pigment gathers along the edge of a form
