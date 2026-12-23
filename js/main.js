@@ -86,7 +86,7 @@ const VIEW = [[49, 4, 6, 0, 24, 16, 38, 10.2, 7.6, 58, -.6], [48, 8, 8, 0, -4, 9
 function views() { return LANDS.map((l, i) => { const [f, s, h, tf, ts, th, pf, ps, ph, fov, turn] = (houses[i].built ? LIVED : VIEW)[i], a = W.along(i, f, s), b = W.along(i, tf, ts), p = W.along(i, pf, ps); a.y = W.y(a.x, a.z) + h; b.y = 5.2 + th; p.y = 5.2 + ph; return { pos: a, to: b, fov, turn, perch: p }; }); }
 function layout() {
   const w = innerWidth, h = innerHeight, tall = w < h * 1.05, head = tall ? h * .15 : h * .23, foot = tall ? 40 : h * .13; page.box = LANDS.map((_, i) => tall ? [w * .5, head + (h - head - foot) * (i + .5) / 3, w * .47, (h - head - foot) / 6 * .98] : [w * (.5 + (i - 1) * .325), head + (h - head - foot) * .47, w * .170, (h - head - foot) * .54]);
-  $('title').style.top = `${tall ? h * .075 : h * .125}px`; document.querySelectorAll('#home button').forEach((b, i) => { const [x, y, a, c] = page.box[i]; Object.assign(b.style, { left: `${x - a}px`, top: `${y - c}px`, width: `${a * 2}px`, height: `${c * 2 + (tall ? 0 : 34)}px` }); });
+  document.querySelectorAll('#home button').forEach((b, i) => { const [x, y, a, c] = page.box[i]; Object.assign(b.style, { left: `${x - a}px`, top: `${y - c}px`, width: `${a * 2}px`, height: `${c * 2 + (tall ? 0 : 34)}px` }); });
 }
 const full = () => [innerWidth / 2, innerHeight / 2, innerWidth / 2, innerHeight / 2];
 

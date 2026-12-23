@@ -21,7 +21,10 @@ button { font: inherit; color: inherit; margin: 0; padding: 0; border: 0; backgr
 .filters { position: absolute; width: 0; height: 0; }
 
 /* the first page: each picture is a button, with its name underneath */
-#title { position: absolute; left: 0; right: 0; margin: 0; text-align: center; font: italic 52px/1 var(--hand); letter-spacing: .015em; transform: translateY(-50%); filter: url(#ink); }
+/* The title is where it belongs from the first moment, and on a layer of its own: iPhone Safari leaves a copy behind when filtered lettering moves. */
+#title { position: absolute; left: 0; right: 0; top: 12.5%; margin: 0; text-align: center; font: italic 52px/1 var(--hand); letter-spacing: .015em; transform: translateY(-50%); will-change: transform; }
+#title span { display: inline-block; padding: 0 6px; filter: url(#ink); }
+@media (max-aspect-ratio: 21/20) { #title { top: 7.5%; } }
 #home { position: fixed; inset: 0; pointer-events: none; transition: opacity .35s ease-out, visibility 0s .35s; }
 .ready #home:not(.on) { visibility: hidden; opacity: 0; }
 #home.on { transition: opacity .6s ease-out; }
@@ -115,7 +118,7 @@ button:hover > .torn path { fill: #fdf8ec; }
 </defs></svg>
 <canvas id="painting" tabindex="-1" role="application" aria-label="A painted world to fly through."></canvas>
 <nav id="home" aria-label="Choose a land">
-  <h1 id="title" style="top:12.5%">Quiet Wings</h1>
+  <h1 id="title"><span>Quiet Wings</span></h1>
   <button type="button" aria-label="Forest"><span class="name">Forest<svg class="stamp" aria-hidden="true"><use href="#house-seal"/></svg></span></button>
   <button type="button" aria-label="Mushrooms"><span class="name">Mushrooms<svg class="stamp" aria-hidden="true"><use href="#house-seal"/></svg></span></button>
   <button type="button" aria-label="Meadow"><span class="name">Meadow<svg class="stamp" aria-hidden="true"><use href="#house-seal"/></svg></span></button>
