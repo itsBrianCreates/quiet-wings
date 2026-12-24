@@ -48,47 +48,53 @@ export class Painter {
         vec4 o=vec4(dot(rA,vA)+dot(rB,vB),dot(gA,vA)+dot(gB,vB),dot(bA,vA)+dot(bB,vB),dot(vA+vB,vec4(1.)));
         vec3 k=o.w>0.?o.rgb/o.w:src.rgb; gl_FragColor=vec4(mix(k,src.rgb,mix(.30,.08,clamp(src.a,0.,1.))),src.a);
       }`, { t: { value: null }, ten: { value: null }, px: v2(), uR: { value: 4 } });
-    this.final = new Pass(/* glsl */`uniform sampler2D t, uNoise; uniform vec2 px; uniform float uDpr, uDusk, uVeil, uHome; uniform vec3 uPaper; uniform vec4 uSpot[3]; uniform float uOpen[3];
+    this.final = new Pass(/* glsl */`uniform sampler2D t, o, uNoise; uniform vec2 px; uniform float uDpr, uDusk, uVeil, uHome, uOver; uniform vec3 uPaper; uniform vec4 uSpot[3]; uniform float uOpen[3];
       float L(vec3 c){ return dot(c,vec3(.3,.59,.11)); }
-      void main(){
-        vec2 sp=gl_FragCoord.xy/uDpr;                       // css pixels: the paper keeps its scale and never moves
-        vec4 cl=texture2D(uNoise,sp/760.), gr=texture2D(uNoise,sp/300.), g2=texture2D(uNoise,sp/170.+.31);
-        vec2 wob=(vec2(gr.a,g2.a)-.5)*px*2.4;               // a hand is never quite steady
-        vec4 s0=texture2D(t,vUv+wob); vec3 c=s0.rgb;
-        vec3 soft=vec3(0.); for(int i=0;i<5;i++){ float a=float(i)*1.25664+.3; soft+=texture2D(t,vUv+wob+vec2(cos(a),sin(a))*px*4.5).rgb; } soft/=5.;
+      vec3 wash(vec3 c, vec3 soft, vec4 cl, vec4 gr, vec4 g2){
         float edge=clamp((L(soft)-L(c))*2.4,-.35,.55);      // pigment gathers where a wash dries
         c+=(c-soft)*.34;
         float paint=smoothstep(.02,.16,distance(c,vec3(.93,.89,.80))+.12*(1.-L(c)));
         float dens=1.+edge*.50*paint+((cl.r-.5)*.50+(gr.r-.5)*.30)*paint+(g2.g-.5)*.42*mix(.35,1.,paint);
         c=c-(c-c*c)*(dens-1.);
         c+=(g2.g-.5)*.030+(gr.b-.5)*.003;                   // tooth of the paper
-        c=mix(vec3(L(c)),c,1.10);
+        return mix(vec3(L(c)),c,1.10);
+      }
+      void main(){
+        vec2 sp=gl_FragCoord.xy/uDpr;                       // css pixels: the paper keeps its scale and never moves
+        vec4 cl=texture2D(uNoise,sp/760.), gr=texture2D(uNoise,sp/300.), g2=texture2D(uNoise,sp/170.+.31);
+        vec2 wob=(vec2(gr.a,g2.a)-.5)*px*2.4;               // a hand is never quite steady
+        vec3 c=texture2D(t,vUv+wob).rgb, soft=vec3(0.); vec4 f=vec4(0.), fs=f;
+        for(int i=0;i<5;i++){ float a=float(i)*1.25664+.3; soft+=texture2D(t,vUv+wob+vec2(cos(a),sin(a))*px*4.5).rgb; } soft/=5.;
+        if(uOver>.5){ f=texture2D(o,vUv+wob); for(int i=0;i<5;i++){ float a=float(i)*1.25664+.3; fs+=texture2D(o,vUv+wob+vec2(cos(a),sin(a))*px*4.5); } fs/=5.; } // the fairy, above it all
+        c=wash(c*(1.-f.a)+f.rgb,soft*(1.-fs.a)+fs.rgb,cl,gr,g2);
         vec2 q=vUv-.5; c*=1.-(.10+.10*uDusk)*smoothstep(.30,1.,dot(q,q)*1.9);
         if(uHome>.5){ // three pictures on one sheet, each with a ragged, wet edge
           float m=0.; for(int i=0;i<3;i++){ vec4 b=uSpot[i]; vec2 e=(vUv-b.xy)/b.zw; float ins=step(max(abs(e.x),abs(e.y)),1.); vec4 k=texture2D(uNoise,sp/900.+float(i)*.31), k2=texture2D(uNoise,vec2(sp.x/520.,sp.y/210.)+float(i)*.17), k3=texture2D(uNoise,vec2(sp.x/150.,sp.y/90.)); float r=length(e*vec2(1.,.98))+(k.r-.5)*.42+(k2.b-.5)*.36+(k3.a-.5)*.12, o=uOpen[i]; float x=smoothstep(o*.86+.02,o*.86-.09,r)*step(.01,o); if(o>1.02) x=max(x,smoothstep(1.02,1.9,o)); m=max(m,x*ins); }
-          vec3 pap=uPaper*(.985+.05*(cl.r-.5)+.06*(g2.g-.5)); c=mix(pap,c,m); }
+          vec3 pap=uPaper*(.985+.05*(cl.r-.5)+.06*(g2.g-.5)); if(f.a>0.) pap=mix(pap,wash(pap*(1.-f.a)+f.rgb,pap*(1.-fs.a)+fs.rgb,cl,gr,g2),smoothstep(0.,.3,f.a)); c=mix(pap,c,m); }
         if(uVeil>0.) c=mix(c,uPaper*(.97+.06*g2.g),smoothstep(cl.r*.6+gr.r*.3-.05,cl.r*.6+gr.r*.3+.12,uVeil*1.15-.05)); // the picture bleeds in over bare paper
         gl_FragColor=vec4(c,1.);
-      }`, { t: { value: null }, uNoise: U.uNoise, px: v2(), uDpr: { value: 1 }, uDusk: U.uDusk, uVeil: { value: 1 }, uPaper: { value: new THREE.Vector3(.949, .914, .839) }, uHome: { value: 0 }, uSpot: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uOpen: { value: [0, 0, 0] } });
+      }`, { t: { value: null }, o: { value: null }, uOver: { value: 0 }, uNoise: U.uNoise, px: v2(), uDpr: { value: 1 }, uDusk: U.uDusk, uVeil: { value: 1 }, uPaper: { value: new THREE.Vector3(.949, .914, .839) }, uHome: { value: 0 }, uSpot: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uOpen: { value: [0, 0, 0] } });
   }
   resize(w, h, dpr, maxPx) {
     this.r.setPixelRatio(dpr); this.r.setSize(w, h, false);
     const s = Math.min(dpr, Math.sqrt(maxPx / (w * h))), W = Math.max(2, Math.round(w * s)), H = Math.max(2, Math.round(h * s));
-    [this.A, this.T1, this.T2, this.K].forEach(t => t?.dispose());
+    [this.A, this.T1, this.T2, this.K, this.O].forEach(t => t?.dispose()); this.O = null;
     const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false }, f = { ...o, type: THREE.HalfFloatType };
     this.A = new THREE.WebGLRenderTarget(W, H, { ...o, samples: 4, depthBuffer: true });
     this.hw = W >> 1; this.hh = H >> 1; this.T1 = new THREE.WebGLRenderTarget(this.hw, this.hh, f); this.T2 = new THREE.WebGLRenderTarget(this.hw, this.hh, f); this.K = new THREE.WebGLRenderTarget(W, H, o);
     this.W = W; this.H = H; this.dpr = dpr; this.brush = Math.min(4.4, 2.9 * Math.min(W * 1.25, H) / 1000 + .7);
   }
   // shots: what to paint, usually one picture over the whole sheet; on the first page three, each in its own box [x, y, w, h]
-  render(shots) {
+  // over: what flies above the sheet, on a layer of its own that is let go again when nothing does
+  render(shots, over) {
     const r = this.r, { A, T1, T2, K, W, H } = this; r.autoClear = false; A.viewport.set(0, 0, W, H); A.scissorTest = false; r.setRenderTarget(A); r.clear(true, true, true);
     shots.forEach((s, i) => { s.wear?.(); if (s.box) { const [x, y, w, h] = s.box, X = Math.max(0, x), Y = Math.max(0, y); A.viewport.set(x, y, w, h); A.scissor.set(X, Y, Math.min(W, x + w) - X, Math.min(H, y + h) - Y); A.scissorTest = true; } r.setRenderTarget(A); if (i) r.clearDepth(); r.render(s.scene, s.cam); });
     A.viewport.set(0, 0, W, H); A.scissorTest = false;
+    if (over) { this.O ||= new THREE.WebGLRenderTarget(W, H, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, samples: 4, depthBuffer: true }); const c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); over.wear(); r.setRenderTarget(this.O); r.setClearColor(0, 0); r.clear(true, true, true); r.render(over.scene, over.cam); r.setClearColor(c, a); over.off(); } else if (this.O) { this.O.dispose(); this.O = null; }
     this.tensor.u.t.value = A.texture; this.tensor.u.px.value.set(1.2 / W, 1.2 / H); this.tensor.go(r, T1);
     this.blur.u.t.value = T1.texture; this.blur.u.px.value.set(1 / this.hw, 0); this.blur.go(r, T2);
     this.blur.u.t.value = T2.texture; this.blur.u.px.value.set(0, 1 / this.hh); this.blur.go(r, T1);
     const k = this.kuwa.u; k.uR.value = this.brush; k.t.value = A.texture; k.ten.value = T1.texture; k.px.value.set(1 / W, 1 / H); this.kuwa.go(r, K);
-    const f = this.final.u; f.t.value = K.texture; f.px.value.set(1 / W, 1 / H); f.uDpr.value = this.dpr; this.final.go(r, null);
+    const f = this.final.u; f.t.value = K.texture; f.o.value = this.O?.texture || null; f.uOver.value = over ? 1 : 0; f.px.value.set(1 / W, 1 / H); f.uDpr.value = this.dpr; this.final.go(r, null);
   }
 }

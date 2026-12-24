@@ -12,6 +12,7 @@ export const U = {
   uNoise: { value: null }, uBrush: { value: null },
   uClear: { value: 0 }, // 1 while building: grass between the eye and the house stays below the view
   uPart: { value: new THREE.Vector4(0, -999, 0, 2.5) }, // what the grass must not hide, and how wide it opens there
+  uPage: { value: new THREE.Vector2(0, 0) }, // the fairy above the sheet: 1 while she is drawn there, and how far she is out of every shadow
   uFly: v3(0, -999, 0), uEye: v3(), // the fairy, and the eye that follows her
   uLitM: v3(1.2, 1.1, .9), uLitA: v3(), uDkA: v3(.3, .3, .4), uDkB: v3(.5, .5, .65),
   uSkyT: v3(), uSkyM: v3(), uSkyL: v3(), uSunC: v3(), uFarC: v3(),
@@ -22,7 +23,7 @@ export const U = {
 const COMMON = /* glsl */`
 precision highp float; precision highp int;
 uniform float uTime, uWind, uDusk, uFog, uPlain; uniform vec3 uSun, uFly, uEye, uLitM, uLitA, uDkA, uDkB, uSkyT, uSkyM, uSkyL, uSunC, uFarC;
-uniform float uClear; uniform vec4 uPart, uLamp[${LN}]; uniform vec3 uLampC[${LN}];
+uniform float uClear; uniform vec2 uPage; uniform vec4 uPart, uLamp[${LN}]; uniform vec3 uLampC[${LN}];
 uniform highp sampler2D uShadow; uniform sampler2D uNoise, uBrush; uniform mat4 uShadowMat;
 
 vec3 skyCol(vec3 d){
@@ -121,6 +122,9 @@ void main(){
   if(moss>0.) alb=mix(alb,mix(vec3(.24,.33,.13),vec3(.56,.60,.22),nz.a),moss*smoothstep(.40,.60,nz.r+N.y*.38-.06));
   N=normalize(N+(vec3(nz.r,nz.a,nz.b)-.5)*rough);
   float sh=shadowAt(vW+N*.35*uFine+(nz.rab-.5)*.35*uFine,.0009);
+#ifdef FAIRY
+  sh=mix(sh,1.,uPage.y);
+#endif
   vec3 c=paint(alb,N,sh);
   if(k>9.5) c=mix(alb*mix(mix(uDkA,uDkB,.5+.5*N.y),uLitM*.94,.80),alb*uLitM+uLitA,smoothstep(-.35,.80,dot(N,uSun))*sh); // light finds its way under a chin, so a face is never lost in its own shade
   c+=lamps(alb,vW,N);
@@ -129,7 +133,7 @@ void main(){
   c*=1.-.26*smoothstep(.55,1.,1.-abs(dot(N,V)));          // pigment gathers along the edge of a form
 #ifdef FAIRY
   c=mix(c,alb*1.02,.24); c+=vec3(.10,.08,.04)*smoothstep(.45,1.,1.-abs(dot(N,V))); // a little light of her own
-  gl_FragColor=vec4(c,.02);
+  gl_FragColor=vec4(c,mix(.02,1.,uPage.x));
 #else
   c=air(c,vW); if(uPlain<.5) c=mix(c,skyCol(normalize(vW-uEye)),smoothstep(78.,140.,vW.y+(nz.r-.5)*30.)); // tree tops are lost in the light
   gl_FragColor=vec4(c,brushAt(vW)*uFine);
@@ -312,3 +316,8 @@ void main(){ float t=fract(uTime*.085+iK), s=mix(.35,1.9,t); vec3 o=(modelMatrix
 /* glsl */`varying vec2 vUv; varying float vA; varying vec3 vC; void main(){ vec4 b=texture2D(uBrush,vUv); gl_FragColor=vec4(vC*(.86+.28*b.g),b.r*vA); }`, over);
 // a soft shade on the ground under an animal
 export const shadeMat = () => mat(`varying vec2 vQ; varying float vF; void main(){ vQ=position.xz; vec4 w=modelMatrix*vec4(position,1.); vF=exp(-distance(w.xyz,uEye)*.012); gl_Position=projectionMatrix*viewMatrix*w; gl_Position.z-=.0004*gl_Position.w; }`, `varying vec2 vQ; varying float vF; void main(){ float n=texture2D(uNoise,vQ*.3).a; gl_FragColor=vec4(uDkA*.35,smoothstep(1.,.25,length(vQ)+(n-.5)*.3)*.55*vF); }`, over);
+// Lifted off her picture and drawn above the sheet, she needs a true edge: there the alpha is how much of her covers the paper, not the size of the brush.
+export const lifted = (on, wings, dust) => {
+  U.uPage.value.x = on ? 1 : 0; for (const m of wings) { m.blendSrcAlpha = on ? THREE.OneFactor : THREE.ZeroFactor; m.blendDstAlpha = on ? THREE.OneMinusSrcAlphaFactor : THREE.ConstantAlphaFactor; }
+  dust.blendDst = on ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor; dust.blendSrcAlpha = on ? THREE.OneFactor : THREE.ZeroFactor; dust.blendDstAlpha = on ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor;
+};

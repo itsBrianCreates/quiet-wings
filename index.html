@@ -5,14 +5,26 @@
 <title>Quiet Wings</title>
 <meta name="claude:search" content="Quiet Wings, a calm 3D flying game inside a living watercolor painting. Choose the forest, the mushrooms or the meadow and fly as a tiny fairy, seen over her shoulder, among giant grass, toadstools, rocks, a stream and animals that tower over her. In each land you build the outside of a fairy house from doors, windows, roofs, lights and decorations. No score, no timer. Keyboard, mouse or touch.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A calm little game about flying. Be a tiny fairy among giant grass and toadstools, fly through a forest, a mushroom wood and a meadow, and build a fairy house in each one.">
 <meta name="theme-color" content="#f2e9d6">
+<meta name="description" content="A calm little game about flying. Be a tiny fairy among giant grass and toadstools, fly through a forest, a mushroom wood and a meadow, and build a fairy house in each one.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3 3 58 58'%3E%3Cpath fill='%23b8321f' d='M5 6h54v53H5z'/%3E%3Cg fill='none' stroke='%23f2e9d6' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 32c2-11 10-16 18-16s16 5 18 16c-12 3-24 3-36 0z'/%3E%3Cpath d='M22 35v14h20V35M29 49v-6c0-4 6-4 6 0v6'/%3E%3C/g%3E%3C/svg%3E">
+<script>if (navigator.standalone) document.documentElement.classList.add('app');</script>
+<!-- Add to Home Screen: its own icon, the whole screen, and it opens without a connection -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Quiet Wings">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
 /* One full-screen painting. On it: the names of the game and its three lands on the first page, a few small marks in the corner,
    and, beside a house, a shelf of parts to build it from. */
-:root { --paper: #f2e9d6; --paper-low: #cfc8b4; --tag: #f6eedc; --seal: #b8321f; --ink: #2b2a26; --soft: #6d6656; --hand: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; color-scheme: light; }
+:root { --paper: #f2e9d6; --paper-low: #cfc8b4; --tag: #f6eedc; --seal: #b8321f; --ink: #2b2a26; --soft: #6d6656; --over: env(safe-area-inset-top, 0px); --under: env(safe-area-inset-bottom, 0px); --hand: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; color-scheme: light; }
 html, body { height: 100%; margin: 0; overflow: hidden; background: linear-gradient(var(--paper) 40%, var(--paper-low)); overscroll-behavior: none; }
+html { background-color: var(--paper); }
+/* opened from a home screen: the whole screen, behind the clock too. The body, not the window, is what everything is placed in. */
+html.app, .app body { height: 100vh; }
+.app body { position: absolute; left: 0; right: 0; top: 0; transform: translateZ(0); }
 body { font: italic 18px/1.4 var(--hand); color: var(--ink); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 button { font: inherit; color: inherit; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 8px; }
@@ -22,9 +34,9 @@ button { font: inherit; color: inherit; margin: 0; padding: 0; border: 0; backgr
 
 /* the first page: each picture is a button, with its name underneath */
 /* The title is where it belongs from the first moment, and on a layer of its own: iPhone Safari leaves a copy behind when filtered lettering moves. */
-#title { position: absolute; left: 0; right: 0; top: 12.5%; margin: 0; text-align: center; font: italic 52px/1 var(--hand); letter-spacing: .015em; transform: translateY(-50%); will-change: transform; }
+#title { position: absolute; left: 0; right: 0; top: calc(12.5% + var(--over) * .5); margin: 0; text-align: center; font: italic 52px/1 var(--hand); letter-spacing: .015em; transform: translateY(-50%); will-change: transform; }
 #title span { display: inline-block; padding: 0 6px; filter: url(#ink); }
-@media (max-aspect-ratio: 21/20) { #title { top: 7.5%; } }
+@media (max-aspect-ratio: 21/20) { #title { top: calc(7.5% + var(--over) * .85); } }
 #home { position: fixed; inset: 0; pointer-events: none; transition: opacity .35s ease-out, visibility 0s .35s; }
 .ready #home:not(.on) { visibility: hidden; opacity: 0; }
 #home.on { transition: opacity .6s ease-out; }
@@ -53,7 +65,7 @@ button { font: inherit; color: inherit; margin: 0; padding: 0; border: 0; backgr
 #marks [aria-pressed="true"] .off { display: inline; }
 
 /* in flight */
-#where { position: fixed; left: 0; right: 0; top: max(7vh, 26px); margin: 0; text-align: center; font-size: 34px; opacity: 0; pointer-events: none; filter: url(#ink); text-shadow: 0 0 14px var(--paper), 0 0 14px var(--paper), 0 0 5px var(--paper); }
+#where { position: fixed; left: 0; right: 0; top: calc(max(7vh, 26px) + var(--over) * .6); margin: 0; text-align: center; font-size: 34px; opacity: 0; pointer-events: none; filter: url(#ink); text-shadow: 0 0 14px var(--paper), 0 0 14px var(--paper), 0 0 5px var(--paper); }
 .flying #where.on { animation: pass 4.6s ease-in-out; }
 @keyframes pass { 0%, 100% { opacity: 0; } 18%, 68% { opacity: 1; } }
 #hint { position: fixed; left: 50%; bottom: max(17vh, 104px); transform: translateX(-50%); width: max-content; max-width: min(88vw, 620px); margin: 0; padding: 13px 38px; text-wrap: balance; box-sizing: border-box; text-align: center; font-size: 19px; opacity: 0; pointer-events: none; transition: opacity .8s; background: rgb(246 238 220 / .88); border-radius: 46% 54% 50% 50% / 60% 52% 60% 52%; }
@@ -103,8 +115,8 @@ button:hover > .torn path { fill: #fdf8ec; }
 
 #note { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; margin: 0; }
 #note[hidden] { display: none; }
-@media (max-width: 620px) { #title { font-size: 42px; } #home button { font-size: 25px; } #top { flex-wrap: wrap; justify-content: space-between; } #tabs { order: 3; flex: 1 0 100%; } #row .pic { width: 88px; } #row canvas { width: 72px; height: 72px; } #build { bottom: 84px; } #hint { bottom: auto; top: max(9vh, 60px); } }
-@media (max-height: 520px) { #row canvas { width: 56px; height: 56px; } #row .dab svg { width: 40px; height: 40px; padding: 8px; } #row .pic { width: 84px; } #title { font-size: 36px; } #lift { bottom: 84px; } #home button { font-size: 21px; } }
+@media (max-width: 620px) { #title { font-size: 42px; } #home button { font-size: 25px; } #top { flex-wrap: wrap; justify-content: space-between; } #tabs { order: 3; flex: 1 0 100%; } #row .pic { width: 88px; } #row canvas { width: 72px; height: 72px; } #build { bottom: 84px; } #hint { bottom: auto; top: calc(max(9vh, 60px) + var(--over) * .6); } }
+@media (max-height: 520px) { #hint { bottom: auto; top: max(5vh, 18px); } #row canvas { width: 56px; height: 56px; } #row .dab svg { width: 40px; height: 40px; padding: 8px; } #row .pic { width: 84px; } #title { font-size: 36px; } #lift { bottom: 84px; } #home button { font-size: 21px; } }
 @media (prefers-reduced-motion: reduce) { *, *::after { transition-duration: .01s !important; transition-delay: 0s !important; } }
 </style>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }</script>
@@ -146,5 +158,20 @@ button:hover > .torn path { fill: #fdf8ec; }
 if (!document.createElement('canvas').getContext('webgl2')) { document.getElementById('note').hidden = false; document.getElementById('wait').hidden = true; }
 </script>
 <script type="module" src="js/main.js" onerror="const n=document.getElementById('note'); if (n.hidden) { n.textContent='Part of the painting did not load. Reload the page to try again.'; n.hidden=false; }"></script>
+<script>
+// paper while it opens from a home screen, in place of black: an iPhone wants a picture of exactly its own size, so it is made here, for the icon being added
+if ('standalone' in navigator && !navigator.standalone) for (const wide of [false, true]) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), s = [screen.width, screen.height].map(v => Math.round(v * devicePixelRatio)).sort((a, b) => wide ? b - a : a - b); [c.width, c.height] = s;
+  const g = x.createLinearGradient(0, 0, 0, c.height); g.addColorStop(.4, '#f2e9d6'); g.addColorStop(1, '#cfc8b4'); x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'apple-touch-startup-image', media: `(orientation: ${wide ? 'landscape' : 'portrait'})`, href: c.toDataURL() }));
+}
+if ('serviceWorker' in navigator) (async () => {
+  await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); const { active } = await navigator.serviceWorker.ready;
+  while (!document.body.classList.contains('ready')) await new Promise(r => setTimeout(r, 500)); // it works: this is the copy to keep
+  const home = new URL('./', location).href, files = performance.getEntriesByType('resource').map(r => r.name).filter(u => /\.js$/.test(u) && !/\/sw\.js$/.test(u));
+  active.postMessage({ keep: [...new Set([home, home + 'manifest.webmanifest', home + 'icons/icon-180.png', ...files])] });
+  if (navigator.standalone) navigator.storage?.persist?.(); // the houses stay
+})().catch(() => {});
+</script>
 </body>
 </html>

@@ -14,6 +14,15 @@ You are a tiny fairy, and the world is very big. Pick a land: the forest, the mu
 
 There is no score and no timer. Sound on is nicer.
 
+## Put it on your home screen
+
+It opens full screen from its own icon, and works without a connection once you've opened it from there.
+
+- **iPad or iPhone:** open the game in Safari, tap **Share**, then **Add to Home Screen**. Share may be inside the menu next to the address, and Add to Home Screen may be under **View More**.
+- **Android or a computer:** open it in Chrome and choose **Install** or **Add to Home screen** from the menu.
+
+On an iPad or iPhone, the game on the home screen keeps its own houses, separate from the ones built in Safari.
+
 ## Controls
 
 | | Keyboard | Mouse or touch |

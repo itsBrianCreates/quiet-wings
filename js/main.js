@@ -1,7 +1,7 @@
 // The game: choose a land, fly about in it, build a house for a fairy, stay as long as you like.
 import * as THREE from 'three';
 import { V, clamp, lerp, smooth, mixc, makeNoiseTexture, makeBrushTexture } from './util.js';
-import { U, LN, RN, skyMat, sparkMat } from './shaders.js';
+import { U, LN, RN, skyMat, sparkMat, lifted } from './shaders.js';
 import { Painter } from './post.js';
 import { World, LANDS, EDGE, TOP, FALL, weigh } from './land.js';
 import { Thing, dir, mats } from './mesh.js';
@@ -47,7 +47,7 @@ const sparks = new Sparks(), GOLD = [1, .84, .46], PINK = [1, .68, .56], WHITE =
 
 // ---------------------------------------------------------------- the fairy in flight
 const fly = { pos: V(0, 20, 60), vel: V(), yaw: 0, speed: 0, turn: 0, rest: false, still: 0, dustAt: 0, on: null }, look = { yaw: 0, pitch: -.10, dist: 7, zoom: 1, lift: 0, held: 0, side: 1 };
-const fairy = new Fairy(), guide = new Dragonfly(); let life = null; const houses = [];
+const fairy = new Fairy(), wingMats = [...new Set(fairy.wings.map(w => w.h.children[0].material))], guide = new Dragonfly(); let life = null; const houses = [];
 const keys = new Set(), stick = { x: 0, y: 0, up: 0 }, game = { phase: 'load', land: 0, t: 0, k: 0, build: null };
 const down = (...k) => k.some(x => keys.has(x)) ? 1 : 0;
 function input() {
@@ -82,13 +82,40 @@ function see(p, k = 1) { pose.pos.lerp(p.pos, k); pose.to.lerp(p.to, k); pose.fo
 
 // ---------------------------------------------------------------- the first page: three pictures on one sheet
 const page = { near: 1, r: [0, 0, 0], box: [], views: [] };
-const VIEW = [[49, 4, 6, 0, 24, 16, 38, 10.2, 7.6, 58, -.6], [48, 8, 8, 0, -4, 9, 31, 5.7, 8.4, 42, -.55], [54, 8.5, 7.5, 0, -5, 15, 40, 1.2, 8.4, 50, .6]], LIVED = [[43, -7, 8, 0, 1.4, 6.2, 29, -2.2, 9.8, 50, -.55], [50, 9, 8.5, 0, -2, 9.5, 31, 6.6, 8.8, 46, -.55], [45, -11, 9, 0, 2.6, 7.6, 30, -4.2, 9.4, 48, -.45]]; // eye, what it looks at, where she hovers (each along, aside, up), lens, her turn
-function views() { return LANDS.map((l, i) => { const [f, s, h, tf, ts, th, pf, ps, ph, fov, turn] = (houses[i].built ? LIVED : VIEW)[i], a = W.along(i, f, s), b = W.along(i, tf, ts), p = W.along(i, pf, ps); a.y = W.y(a.x, a.z) + h; b.y = 5.2 + th; p.y = 5.2 + ph; return { pos: a, to: b, fov, turn, perch: p }; }); }
+const VIEW = [[49, 4, 6, 0, 24, 16, 58], [48, 8, 8, 0, -4, 9, 42], [54, 8.5, 7.5, 0, -5, 15, 50]], LIVED = [[43, -7, 8, 0, 1.4, 6.2, 50], [50, 9, 8.5, 0, -2, 9.5, 46], [45, -11, 9, 0, 2.6, 7.6, 48]]; // eye, what it looks at (each along, aside, up), lens
+function views() { return LANDS.map((l, i) => { const [f, s, h, tf, ts, th, fov] = (houses[i].built ? LIVED : VIEW)[i], a = W.along(i, f, s), b = W.along(i, tf, ts); a.y = W.y(a.x, a.z) + h; b.y = 5.2 + th; return { pos: a, to: b, fov }; }); }
+const pane = { h: innerHeight }; // the page's height: on a home screen, an iPhone says the window is shorter than the screen it fills
+const inset = k => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(k)) || 0; // room for the clock and the home bar, where the game has the whole screen
 function layout() {
-  const w = innerWidth, h = innerHeight, tall = w < h * 1.05, head = tall ? h * .15 : h * .23, foot = tall ? 40 : h * .13; page.box = LANDS.map((_, i) => tall ? [w * .5, head + (h - head - foot) * (i + .5) / 3, w * .47, (h - head - foot) / 6 * .98] : [w * (.5 + (i - 1) * .325), head + (h - head - foot) * .47, w * .170, (h - head - foot) * .54]);
+  const w = innerWidth, h = pane.h, tall = w < h * 1.05, head = tall ? h * .15 + inset('--over') * .8 : h * .23 + inset('--over') * .5, foot = tall ? 40 + inset('--under') : h * .13; page.box = LANDS.map((_, i) => tall ? [w * .5, head + (h - head - foot) * (i + .5) / 3, w * .47, (h - head - foot) / 6 * .98] : [w * (.5 + (i - 1) * .325), head + (h - head - foot) * .47, w * .170, (h - head - foot) * .54]);
   document.querySelectorAll('#home button').forEach((b, i) => { const [x, y, a, c] = page.box[i]; Object.assign(b.style, { left: `${x - a}px`, top: `${y - c}px`, width: `${a * 2}px`, height: `${c * 2 + (tall ? 0 : 34)}px` }); });
 }
-const full = () => [innerWidth / 2, innerHeight / 2, innerWidth / 2, innerHeight / 2];
+// she lives on the sheet, not in one of its pictures: she flies above them to whichever you point at, and down into the one you choose
+const sheet = new THREE.Scene(), lens = new THREE.PerspectiveCamera(25, 1, .1, 400), HIGH = V(0, 3000, 0), UP = V(0, 1, 0), fay = { x: 0, y: 0, vx: 0, vy: 0, yaw: -.45, near: 1, tint: [0, 1, 0], wait: 0, dust: 0 };
+const upright = () => innerWidth < pane.h * 1.05, perUnit = () => { const c = page.box[1][3]; return (upright() ? Math.min(c * .98, 150) : Math.min(c * .56, 175)) / 2.05; }; // px for one unit of her
+const perch = i => { const [x, y, a, c] = page.box[i]; return upright() ? [x + a * .60, y - c * .06] : [x + a * .56, y - c * .34]; };
+function flit(dt) {
+  const t = U.uTime.value, e = (a, b, r) => a + (b - a) * (1 - Math.exp(-dt * r)), [px, py] = perch(page.near), big = Math.max(innerWidth, pane.h);
+  if (fay.near !== page.near) { fay.near = page.near; if (upright()) fay.vx -= big * .22; else fay.vy -= big * .16; } // never in a straight line
+  if (touch && !calm && page.born > 3 && (fay.wait += dt) > 9) { fay.wait = 0; page.near = (page.near + 1) % 3; } // with nothing to point with, she goes and looks for herself
+  const dx = px + Math.sin(t * .5) * 7 - fay.x, dy = py + Math.sin(t * .8) * 6 - fay.y, far = Math.hypot(dx, dy) + .001, want = Math.min(big * .62, far * 2.6) / far;
+  fay.vx = e(fay.vx, dx * want, 4.5); fay.vy = e(fay.vy, dy * want, 4.5); fay.x += fay.vx * dt; fay.y += fay.vy * dt;
+  const u = perUnit(), s = Math.hypot(fay.vx, fay.vy) / u, k = smooth(.5, 3, Math.abs(fay.vx) / u), yaw = lerp(-.45 + Math.sin(t * .3) * .25, Math.sign(fay.vx) * 1.2, k), was = fay.yaw; fay.yaw = e(fay.yaw, yaw, 5); LANDS.forEach((_, i) => { fay.tint[i] = e(fay.tint[i], +(i === page.near), 2.5); });
+  fairy.pose(dt, { t, go: clamp(.12 + Math.abs(fay.vx) / u * .10), vy: clamp(-fay.vy / u / 12, -1, 1), turn: clamp((fay.yaw - was) / dt * .35, -1, 1), look: s < 1.5 ? .3 * Math.sin(t * .6) : 0, wave: s < 1 && Math.sin(t * .45) > .82 });
+  if (s > 1.6 && (fay.dust += dt * (5 + s * 2.5)) > 1) { fay.dust %= 1; above(0); sparks.emit(fairy.root.position.clone().add(V((Math.random() - .5) * .7, Math.random() * .8 - .3, -.2)), V(fay.vx / u * .15, -fay.vy / u * .15, 0), Math.random() < .3 ? PINK : GOLD, .06 + Math.random() * .07, .9 + Math.random() * .9, -.7); }
+}
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+// put her where she is on the sheet (k = 0), where the eye behind her sees her in flight (k = 1), or on her way from one to the other
+function above(k, b) {
+  const w = innerWidth, h = pane.h, half = a => Math.tan(a * Math.PI / 360), R = fairy.root; let x = fay.x, y = fay.y, u = perUnit(); lens.fov = 25; lens.position.copy(HIGH); lens.quaternion.identity();
+  if (k > 0) { const p = fly.pos.clone().applyMatrix4(cam.matrixWorldInverse), d = Math.max(1, -p.z), q = half(cam.fov); x = lerp(x, b[0] + p.x / (d * q * cam.aspect) * b[2], k); y = lerp(y, b[1] - p.y / (d * q) * b[3], k); u *= Math.pow(1.12 / (d * q) * b[3] / u, k); lens.fov = lerp(25, cam.fov, k); lens.position.copy(cam.position); lens.quaternion.slerp(cam.quaternion, k); }
+  lens.aspect = w / h; lens.updateProjectionMatrix(); lens.updateMatrixWorld(); const s = lerp(1, 1.12, k), q = half(lens.fov), d = s / (u * q) * h / 2;
+  R.position.set((x / w * 2 - 1) * d * q * lens.aspect, (1 - y / h * 2) * d * q, -d).applyMatrix4(lens.matrixWorld); R.quaternion.copy(lens.quaternion).multiply(qa.setFromAxisAngle(UP, fay.yaw)).slerp(qb.setFromAxisAngle(UP, fly.yaw), k); R.scale.setScalar(s);
+}
+const over = (k, b) => ({ scene: sheet, cam: lens,
+  wear() { above(k, b); sheet.add(fairy.root, sparks.mesh); fairy.root.visible = true; const p = fairy.root.position, land = game.land, m = game.phase === 'home' ? 0 : k; light(fay.tint.map((x, i) => lerp(x, +(i === land), m))); U.uPage.value.y = 1 - k; U.uEye.value.copy(lens.position); U.uLamp.value[0].set(p.x, p.y + .4, p.z, .75 * dusk); lifted(true, wingMats, sparks.mesh.material); },
+  off() { scene.add(fairy.root, sparks.mesh); lifted(false, wingMats, sparks.mesh.material); U.uPage.value.y = 0; U.uEye.value.copy(cam.position); } });
+const full = () => [innerWidth / 2, pane.h / 2, innerWidth / 2, pane.h / 2];
 
 // ---------------------------------------------------------------- shadows fall once, and again when a house changes
 const size = touch ? 2048 : 4096, shadowRT = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); shadowRT.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
@@ -107,10 +134,10 @@ const dew = []; let where = -1;
 function step(dt) {
   U.uTime.value += dt; const t = U.uTime.value; game.t += dt; dusk += clamp((saved.dusk ? 1 : 0) - dusk, -dt * .45, dt * .45); const ph = game.phase; if (ph === 'load') return;
   if (ph === 'fly') { const k = flight(dt); see(chase(dt), first ? 1 : 1 - Math.exp(-dt * 9)); first = false; fairy.root.position.copy(fly.pos); fairy.root.rotation.y = fly.yaw; const sl = clamp(fly.vel.dot(dir(fly.yaw)) / 14, -.3, 1); fairy.pose(dt, { t, go: Math.max(0, sl), vy: clamp(fly.vel.y / 9.5, -1, 1), turn: fly.turn + k.side * -.7, rest: fly.rest, sit: fly.still > 3.2, look: fly.rest ? .5 * Math.sin(t * .5) : 0 }); }
-  else if (ph === 'build') { const b = game.build, h = b.house; b.az += b.vaz * dt; b.vaz *= Math.exp(-dt * 4); b.az = clamp(b.az, -h.swing, h.swing); const g = b.view, hh = (innerHeight - shelfH()) / innerHeight, dist = g.dist * b.zoom * Math.max(1, 1.12 * hh * innerHeight / innerWidth) / Math.max(.45, hh) * .74; const c = V(Math.sin(b.az) * Math.cos(b.el), Math.sin(b.el), Math.cos(b.az) * Math.cos(b.el)).applyAxisAngle(V(0, 1, 0), h.land.yaw), to = g.to; let far = dist; for (let i = 13; i <= 24; i++) { const a = to.clone().addScaledVector(c, dist * i / 24), q = a.clone(), x = W.collide(q, 1.6, -1); if (x && !x.s.ground && !x.s.top && !x.s.water && Math.hypot(q.x - a.x, q.z - a.z) > .05) { far = dist * (i - 1) / 24; break; } } see({ pos: to.clone().addScaledVector(c, far), to, fov: 40 }, 1 - Math.exp(-dt * 3.2)); const ey = cam.position; ey.y = Math.max(ey.y, W.y(ey.x, ey.z) + 1.2); if (Math.abs(b.az) > .3) b.side = b.az > 0 ? -1 : 1; const s = V(b.side * g.dist * .27, 1 + Math.sin(t * .8) * .3, g.dist * .17).applyAxisAngle(V(0, 1, 0), h.land.yaw + b.az * .8).add(to); fly.vel.copy(s).sub(fly.pos).multiplyScalar(1.6).clampLength(0, 14); fly.pos.addScaledVector(fly.vel, dt); b.glad = Math.max(0, (b.glad || 0) - dt); const f = (b.glad ? cam.position : h.at).clone().sub(fly.pos), q = Math.atan2(f.x, f.z) + (b.glad ? .25 : -.8) * b.side; fly.yaw += Math.atan2(Math.sin(q - fly.yaw), Math.cos(q - fly.yaw)) * (1 - Math.exp(-dt * 4)); fairy.root.position.copy(fly.pos); fairy.root.rotation.y = fly.yaw; fairy.pose(dt, { t, go: clamp(fly.vel.length() / 16), vy: 0, turn: 0, look: b.glad ? 0 : -.4 * b.side, wave: b.glad > .3 && b.glad < 1.7 }); sound.wings(.3); fly.speed = 1; }
+  else if (ph === 'build') { const b = game.build, h = b.house; b.az += b.vaz * dt; b.vaz *= Math.exp(-dt * 4); b.az = clamp(b.az, -h.swing, h.swing); const g = b.view, hh = (pane.h - shelfH()) / pane.h, dist = g.dist * b.zoom * Math.max(1, 1.12 * hh * pane.h / innerWidth) / Math.max(.45, hh) * .74; const c = V(Math.sin(b.az) * Math.cos(b.el), Math.sin(b.el), Math.cos(b.az) * Math.cos(b.el)).applyAxisAngle(V(0, 1, 0), h.land.yaw), to = g.to; let far = dist; for (let i = 13; i <= 24; i++) { const a = to.clone().addScaledVector(c, dist * i / 24), q = a.clone(), x = W.collide(q, 1.6, -1); if (x && !x.s.ground && !x.s.top && !x.s.water && Math.hypot(q.x - a.x, q.z - a.z) > .05) { far = dist * (i - 1) / 24; break; } } see({ pos: to.clone().addScaledVector(c, far), to, fov: 40 }, 1 - Math.exp(-dt * 3.2)); const ey = cam.position; ey.y = Math.max(ey.y, W.y(ey.x, ey.z) + 1.2); if (Math.abs(b.az) > .3) b.side = b.az > 0 ? -1 : 1; const s = V(b.side * g.dist * .27, 1 + Math.sin(t * .8) * .3, g.dist * .17).applyAxisAngle(V(0, 1, 0), h.land.yaw + b.az * .8).add(to); fly.vel.copy(s).sub(fly.pos).multiplyScalar(1.6).clampLength(0, 14); fly.pos.addScaledVector(fly.vel, dt); b.glad = Math.max(0, (b.glad || 0) - dt); const f = (b.glad ? cam.position : h.at).clone().sub(fly.pos), q = Math.atan2(f.x, f.z) + (b.glad ? .25 : -.8) * b.side; fly.yaw += Math.atan2(Math.sin(q - fly.yaw), Math.cos(q - fly.yaw)) * (1 - Math.exp(-dt * 4)); fairy.root.position.copy(fly.pos); fairy.root.rotation.y = fly.yaw; fairy.pose(dt, { t, go: clamp(fly.vel.length() / 16), vy: 0, turn: 0, look: b.glad ? 0 : -.4 * b.side, wave: b.glad > .3 && b.glad < 1.7 }); sound.wings(.3); fly.speed = 1; }
   else { // on the sheet, or on the way in or out
-    const v = page.views[ph === 'home' ? page.near : game.land]; if (ph === 'home') { fly.pos.copy(v.perch).add(V(Math.sin(t * .5) * .5, Math.sin(t * .8) * .4, Math.cos(t * .4) * .5)); fly.yaw = Math.atan2(v.pos.x - fly.pos.x, v.pos.z - fly.pos.z) + v.turn + Math.sin(t * .3) * .25; fly.speed = 0; } fairy.root.position.copy(fly.pos); fairy.root.rotation.y = fly.yaw; fairy.pose(dt, { t, go: .12, vy: 0, turn: 0, look: .3 * Math.sin(t * .6), wave: ph === 'home' && Math.sin(t * .45) > .82 }); fairy.root.scale.setScalar(ph === 'home' ? 1.9 : lerp(1.9, 1.12, game.k)); }
-  if (ph === 'fly' || ph === 'build') fairy.root.scale.setScalar(1.12);
+    if (ph === 'home') { fly.pos.copy(HIGH); fly.speed = 0; flit(dt); } else fairy.pose(dt, { t, go: .12 + .5 * Math.sin(Math.PI * game.k), vy: 0, turn: 0, look: 0 }); }
+  if (ph === 'fly' || ph === 'build') { fairy.root.rotation.set(0, fly.yaw, 0); fairy.root.scale.setScalar(1.12); }
   U.uFly.value.copy(fly.pos); { const b = ph === 'build' && game.build.view, q = U.uPart.value; if (b) q.set(b.to.x, b.to.y, b.to.z, lerp(q.w, 7 + b.dist * .1, 1 - Math.exp(-dt * 2))); else q.set(fly.pos.x, fly.pos.y, fly.pos.z, 2.5); U.uClear.value += ((b ? 1 : 0) - U.uClear.value) * (1 - Math.exp(-dt * 3)); } W.hush = ph === 'build' ? game.build.house.at : null; life?.update(dt, t, fly, U.uEye.value, say); const goal = LANDS.map((l, i) => houses[i].built ? null : houses[i].at.clone().add(V(0, 1, 0)).addScaledVector(l.front, 20)).filter(Boolean).sort((a, b) => a.distanceTo(fly.pos) - b.distanceTo(fly.pos))[0]; guide.update(dt, t, fly, goal);
   if (fly.speed > 1.5 && ph === 'fly' && Math.random() < dt * (6 + fly.speed * 1.6)) sparks.emit(fly.pos.clone().add(V((Math.random() - .5) * .7, Math.random() * .8, (Math.random() - .5) * .7)), fly.vel.clone().multiplyScalar(.18), Math.random() < .3 ? PINK : GOLD, .07 + Math.random() * .10, 1 + Math.random() * 1.2, -.7); sparks.update(dt);
   for (const h of houses) h.update(dt, t);
@@ -123,26 +150,26 @@ function step(dt) {
 }
 const vp = new THREE.Vector4();
 function draw() {
-  if (stale) shadows(); const ph = game.phase, f = painter.final.u, { W: w, H: h } = painter, sx = w / innerWidth, sy = h / innerHeight; if (ph === 'load') { f.uVeil.value = 1; return; }
+  if (stale) shadows(); const ph = game.phase, f = painter.final.u, { W: w, H: h } = painter, sx = w / innerWidth, sy = h / pane.h; if (ph === 'load') { f.uVeil.value = 1; return; }
   const t = U.uTime.value;
-  if (ph === 'fly' || ph === 'build') { const g = weigh(U.uEye.value.x, U.uEye.value.z); for (let i = 0; i < 3; i++) air[i] = lerp(g[i], air[i], .94); light(air); shine(t); W.cull(cam.position); cam.aspect = innerWidth / innerHeight; if (ph === 'build') { const s = shelfH(); cam.setViewOffset(innerWidth, innerHeight, 0, s * .5, innerWidth, innerHeight); } else cam.clearViewOffset(); cam.updateProjectionMatrix(); f.uHome.value = 0; painter.render([{ scene, cam }]); return; }
+  if (ph === 'fly' || ph === 'build') { const g = weigh(U.uEye.value.x, U.uEye.value.z); for (let i = 0; i < 3; i++) air[i] = lerp(g[i], air[i], .94); light(air); shine(t); W.cull(cam.position); cam.aspect = innerWidth / pane.h; if (ph === 'build') { const s = shelfH(); cam.setViewOffset(innerWidth, pane.h, 0, s * .5, innerWidth, pane.h); } else cam.clearViewOffset(); cam.updateProjectionMatrix(); f.uHome.value = 0; painter.render([{ scene, cam }]); return; }
   // several pictures on the sheet
   const shots = [], k = smooth(0, 1, game.k), spots = f.uSpot.value; cam.clearViewOffset();
-  LANDS.forEach((l, i) => { const mine = ph !== 'home' && i === game.land, r = page.r[i]; const b = mine ? page.box[i].map((x, j) => lerp(x, full()[j] * (j > 1 ? 1 : 1), k)) : page.box[i]; spots[i].set(b[0] / innerWidth, 1 - b[1] / innerHeight, b[2] / innerWidth, b[3] / innerHeight); f.uOpen.value[i] = mine ? 1 + k * k * 1.6 : r; if (r > .01 || mine) shots.push({ i, b, mine }); });
-  f.uHome.value = 1; shots.sort((a, b) => a.mine - b.mine);
+  LANDS.forEach((l, i) => { const mine = ph !== 'home' && i === game.land, r = page.r[i]; const b = mine ? page.box[i].map((x, j) => lerp(x, full()[j] * (j > 1 ? 1 : 1), k)) : page.box[i]; spots[i].set(b[0] / innerWidth, 1 - b[1] / pane.h, b[2] / innerWidth, b[3] / pane.h); f.uOpen.value[i] = mine ? 1 + k * k * 1.6 : r; if (r > .01 || mine) shots.push({ i, b, mine }); });
+  f.uHome.value = 1; shots.sort((a, b) => a.mine - b.mine); fairy.root.visible = guide.root.visible = false;
   painter.render(shots.map(({ i, b, mine }) => ({ scene, cam, box: [(b[0] - b[2]) * sx, h - (b[1] + b[3]) * sy, b[2] * 2 * sx, b[3] * 2 * sy], wear() {
     const v = page.views[i], c = mine ? chase(0, true) : null, a = Math.sin(t * .13 + i * 2) * .045, q = v.pos.clone().sub(v.to).applyAxisAngle(V(0, 1, 0), a).add(v.to), asp = b[2] / b[3]; cam.aspect = asp; const vf = v.fov * (asp > 1.4 ? .68 : 1); cam.fov = lerp(vf, c ? c.fov : vf, c ? k : 0); cam.position.copy(q); const to = v.to.clone(); if (c) { cam.position.lerp(c.pos, k); to.lerp(c.to, k); } cam.lookAt(to); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uEye.value.copy(cam.position); U.uClear.value = 1 - (c ? k : 0); if (c) U.uPart.value.set(to.x, to.y, to.z, lerp(6, 2.5, k)); else U.uPart.value.set(v.to.x, v.to.y, v.to.z, 6); pose.pos.copy(cam.position); pose.to.copy(to); pose.fov = cam.fov;
-    light(LANDS.map((_, j) => +(i === j))); shine(t); W.cull(cam.position); fairy.root.visible = ph !== 'home' || page.near === i; guide.root.visible = ph !== 'home'; } })));
+    light(LANDS.map((_, j) => +(i === j))); shine(t); W.cull(cam.position); guide.root.visible = ph !== 'home'; } })), over(ph === 'home' ? 0 : k, shots.find(s => s.mine)?.b));
   fairy.root.visible = guide.root.visible = true;
 }
 
 // ---------------------------------------------------------------- from the sheet into a picture, and back
-function choose(i) { if (game.phase !== 'home') return; sound.start(); sound.open(); game.land = i; game.phase = 'open'; game.k = 0; const l = LANDS[i], s = W.along(i, 42, i === 1 ? 5 : -5); fly.from = fly.pos.clone(); s.y = W.y(s.x, s.z) + 7; fly.pos.copy(s); fly.vel.set(0, 0, 0); fly.yaw = look.yaw = l.yaw + Math.PI; look.pitch = -.08; look.zoom = 1; look.lift = 0; guide.pos.copy(s).add(V(3, 6, 3)); air.fill(0); air[i] = 1; where = i; $('home').classList.remove('on'); canvas.focus({ preventScroll: true }); }
-function home() { if (game.phase === 'build') leave(); if (game.phase !== 'fly') return; const w = weigh(fly.pos.x, fly.pos.z); game.land = w.indexOf(Math.max(...w)); page.views = views(); game.phase = 'close'; game.k = 1; offer(null); body.classList.remove('flying'); sound.wings(0); sound.settle(); keys.clear(); }
+function choose(i) { if (game.phase !== 'home') return; sound.start(); sound.open(); game.land = page.near = i; game.phase = 'open'; game.k = 0; const l = LANDS[i], s = W.along(i, 42, i === 1 ? 5 : -5); fly.from = fly.pos.clone(); s.y = W.y(s.x, s.z) + 7; fly.pos.copy(s); fly.vel.set(0, 0, 0); fly.yaw = look.yaw = l.yaw + Math.PI; look.pitch = -.08; look.zoom = 1; look.lift = 0; guide.pos.copy(s).add(V(3, 6, 3)); air.fill(0); air[i] = 1; where = i; $('home').classList.remove('on'); canvas.focus({ preventScroll: true }); }
+function home() { if (game.phase === 'build') leave(); if (game.phase !== 'fly') return; const w = weigh(fly.pos.x, fly.pos.z); game.land = w.indexOf(Math.max(...w)); page.views = views(); page.near = fay.near = game.land; [fay.x, fay.y] = perch(game.land); fay.vx = fay.vy = fay.wait = 0; fay.yaw = -.45; fay.tint = LANDS.map((_, i) => +(i === game.land)); game.phase = 'close'; game.k = 1; offer(null); body.classList.remove('flying'); sound.wings(0); sound.settle(); keys.clear(); }
 function turn(dt) {
   const ph = game.phase; if (ph === 'home') { for (let i = 0; i < 3; i++) page.r[i] = Math.min(1, page.r[i] + dt * .8 * (page.born > i * .35 ? 1 : 0)); page.born += dt; }
   if (ph === 'open') { game.k = Math.min(1, game.k + dt / (calm ? .5 : 2.5)); for (let i = 0; i < 3; i++) if (i !== game.land) page.r[i] = Math.max(0, page.r[i] - dt * 2.2); if (game.k >= 1) { game.phase = 'fly'; first = true; body.classList.add('flying'); hints(); } }
-  if (ph === 'close') { game.k = Math.max(0, game.k - dt / (calm ? .4 : 1.9)); if (game.k <= 0) { game.phase = 'home'; page.near = game.land; page.r = page.r.map((_, i) => +(i === game.land)); page.born = 0; $('home').classList.add('on'); stamps(); sound.place([.34, .33, .33], 999, 99, dusk, true); } }
+  if (ph === 'close') { game.k = Math.max(0, game.k - dt / (calm ? .4 : 1.9)); if (game.k <= 0) { game.phase = 'home'; page.r = page.r.map((_, i) => +(i === game.land)); page.born = 0; $('home').classList.add('on'); stamps(); sound.place([.34, .33, .33], 999, 99, dusk, true); } }
 }
 const stamps = () => document.querySelectorAll('#home button').forEach((b, i) => { b.classList.toggle('done', houses[i].built); });
 
@@ -194,7 +221,7 @@ canvas.addEventListener('pointermove', e => {
 const drop = e => { if (thumb?.id === e.pointerId) { thumb = null; stick.x = stick.y = 0; $('nub').style.transform = ''; $('stick').classList.remove('on'); } if (grab?.id === e.pointerId) grab = null; }; canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
 canvas.addEventListener('wheel', e => { e.preventDefault(); if (game.phase === 'build') game.build.zoom = clamp(game.build.zoom * Math.exp(e.deltaY * .0012), .5, 1.5); else look.zoom = clamp(look.zoom * Math.exp(e.deltaY * .0012), .55, 2.6); }, { passive: false }); canvas.addEventListener('contextmenu', e => e.preventDefault());
 for (const [id, v] of [['rise', 1], ['sink', -1]]) { const b = $(id), on = e => { e.preventDefault(); stick.up = v; b.classList.add('held'); try { b.setPointerCapture(e.pointerId); } catch { /* gone */ } }, off = () => { stick.up = 0; b.classList.remove('held'); }; b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); }
-document.querySelectorAll('#home button').forEach((b, i) => { b.onclick = () => choose(i); const n = () => { if (game.phase === 'home' && page.near !== i) { page.near = i; sound.point(i); } }; b.onpointerenter = n; b.onfocus = n; });
+document.querySelectorAll('#home button').forEach((b, i) => { b.onclick = () => choose(i); const n = () => { if (game.phase === 'home' && page.near !== i) { page.near = i; fay.wait = 0; sound.point(i); } }; b.onpointerenter = n; b.onfocus = n; });
 $('build').onclick = () => enter(offered); $('done').onclick = leave; $('back').onclick = home; $('any').onclick = () => { const h = game.build?.house; if (!h) return; h.shuffle(); keep(h); stale = true; shelf(h); sparks.burst(h.mid(), 80, GOLD, h.wide, 7); sound.grow(); fairy.twirl(); };
 function hush() { saved.muted = !saved.muted; save(); sound.hush(saved.muted); const b = $('mute'); b.setAttribute('aria-pressed', !!saved.muted); b.title = saved.muted ? 'Sound on' : 'Mute'; } $('mute').onclick = hush; $('mute').setAttribute('aria-pressed', !!saved.muted); sound.muted = !!saved.muted;
 function evening() { saved.dusk = !saved.dusk; save(); $('dusk').setAttribute('aria-pressed', !!saved.dusk); sound.start(); sound.tick(); } $('dusk').onclick = evening; $('dusk').setAttribute('aria-pressed', !!saved.dusk);
@@ -206,7 +233,7 @@ function told(k) { if (!hinted || saved.flown) return; if (k.go > 0) learnt.go +
 
 // ---------------------------------------------------------------- how finely to paint: as finely as this machine can keep up with
 const TOPPX = touch ? 1.1e6 : 2.4e6; let budget = touch ? .8e6 : 1.7e6; const tune = { s: 0, n: 0, bad: 0, good: 0, last: 0 };
-function resize() { painter.resize(Math.max(1, innerWidth), Math.max(1, innerHeight), Math.min(devicePixelRatio || 1, 2), budget); layout(); } addEventListener('resize', resize);
+function resize() { pane.h = document.body.clientHeight || innerHeight; painter.resize(Math.max(1, innerWidth), Math.max(1, pane.h), Math.min(devicePixelRatio || 1, 2), budget); layout(); } addEventListener('resize', resize);
 function pace(dt, now) { if (game.phase === 'load' || dt > .2) return; tune.s += dt; if (++tune.n < 40) return; const a = tune.s / tune.n; tune.s = tune.n = 0; tune.bad = a > .0245 ? tune.bad + 1 : 0; tune.good = a < .0178 ? tune.good + 1 : 0; if (tune.bad >= 2 && budget > 3.2e5) { budget = Math.max(3.2e5, budget * .74); tune.bad = 0; tune.last = now; resize(); } else if (tune.good >= 12 && budget < TOPPX && now - tune.last > 25000) { budget = Math.min(TOPPX, budget * 1.2); tune.good = 0; tune.last = now; resize(); } }
 
 // ---------------------------------------------------------------- begin
@@ -218,11 +245,15 @@ async function begin() {
   life = new Creatures(W, touch); scene.add(life.root); await nap();
   LANDS.forEach((l, i) => { const h = new House(W, l, i, saved.houses[l.id]); houses.push(h); scene.add(h.group); W.shadow.add(h.shadow); });
   { const drop = new Thing(); drop.m.ball(V(), [.42, .36, .42], [.72, .90, .92], { kind: 6, nu: 18, nv: 12, glow: .35 }); drop.m.ball(V(-.14, .16, .16), .07, [1, 1, 1], { nu: 6, nv: 5, glow: 1 }); const g = drop.build().children[0]; const spots = W.solid.filter(s => s.top || s.R && s.s && s.s[1] > 1.2 && s.s[0] < 7); for (let i = 0; i < 34 && spots.length; i++) { const s = spots.splice(Math.floor(Math.random() * spots.length), 1)[0], m = new THREE.Mesh(g.geometry, g.material); m.position.copy(s.c).add(V((Math.random() - .5) * s.s[0] * .5, s.s[1] + .30, (Math.random() - .5) * s.s[2] * .5)); if (Math.hypot(m.position.x, m.position.z) > 220) continue; m.scale.setScalar(.8 + Math.random() * .8); scene.add(m); dew.push({ m, gone: 0 }); } }
-  page.views = views(); page.near = 1; page.born = 0; W.hashExtra?.(); shadows(); bar.style.transform = 'scaleX(1)'; await nap(); stamps(); game.phase = 'home'; body.classList.add('ready'); $('home').classList.add('on'); painter.final.u.uVeil.value = 0;
+  page.views = views(); page.near = 1; page.born = 0; fay.x = innerWidth + 160; fay.y = pane.h * .2; W.hashExtra?.(); shadows(); bar.style.transform = 'scaleX(1)'; await nap(); stamps(); game.phase = 'home'; body.classList.add('ready'); $('home').classList.add('on'); painter.final.u.uVeil.value = 0;
 }
 let last = 0, skip = false;
 function loop(now) { requestAnimationFrame(loop); if (window.wings.paused) return; const dt = Math.min(.05, (now - last) / 1000 || .016); pace((now - last) / 1000, now); last = now; if (game.phase === 'home' && (skip = !skip)) { step(dt); turn(dt); return; } step(dt); turn(dt); draw(); }
 window.wings = { game, fly, look, W, U, page, houses, painter, renderer, cam, saved, sound, fairy, guide, keys, tune, scene, step, turn, draw, choose, home, enter, leave, shelf, resize, sparks, LANDS, get life() { return life; }, get budget() { return budget; }, set budget(b) { budget = b; resize(); }, set dusk(x) { dusk = x; saved.dusk = x > .5; } };
+// a phone can take the painting away while another app is open: paint it again, and go back to where she was
+canvas.addEventListener('webglcontextlost', () => { const again = () => { if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return; } let was = 0; try { was = +sessionStorage.getItem('wings-lost') || 0; sessionStorage.setItem('wings-lost', Date.now()); sessionStorage.setItem('wings-back', JSON.stringify(place())); } catch { /* she starts from the first page */ } if (Date.now() - was > 20000) location.reload(); else { $('note').hidden = false; $('note').textContent = 'The painting was lost. Close the game and open it again.'; } }; again(); });
+const place = () => game.phase === 'fly' || game.phase === 'build' ? { land: game.land, pos: fly.pos.toArray(), yaw: fly.yaw } : {};
+const back = () => { try { const d = JSON.parse(sessionStorage.getItem('wings-back')); sessionStorage.removeItem('wings-back'); return d; } catch { return null; } };
 const boot = d => begin().then(() => { if (d?.land != null && d.pos) { page.r.fill(1); choose(d.land); game.k = 1; fly.pos.fromArray(d.pos); fly.yaw = look.yaw = d.yaw || 0; } requestAnimationFrame(loop); }, e => { console.error(e); const n = $('note'); n.hidden = false; n.textContent = 'The painting did not finish loading. Reload the page to try again.'; });
-window.claude?.hot?.snapshot?.(() => game.phase === 'fly' || game.phase === 'build' ? { land: game.land, pos: fly.pos.toArray(), yaw: fly.yaw } : {});
-window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
+window.claude?.hot?.snapshot?.(place);
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data || back());

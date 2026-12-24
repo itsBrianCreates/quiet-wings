@@ -1,0 +1,19 @@
+{
+  "name": "Quiet Wings",
+  "short_name": "Quiet Wings",
+  "description": "A calm little game about flying. Be a tiny fairy among giant grass and toadstools, and build a fairy house in each land.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#f2e9d6",
+  "theme_color": "#f2e9d6",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
