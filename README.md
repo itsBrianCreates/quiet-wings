@@ -10,7 +10,7 @@ You are a tiny fairy, and the world is very big. Pick a land: the forest, the mu
 
 - **Fly anywhere.** Up to the treetops, along the stream, or down between the blades of grass.
 - **Build a fairy house in each land.** Look for the ring of white stones, then choose the roof, door, windows, lights, path and decorations. Your houses are still there when you come back.
-- **Watch for the animals.** There are rabbits, hedgehogs, frogs and snails, and they're all bigger than you. Come in gently, because they're shy.
+- **Make friends with the animals.** There are rabbits, hedgehogs, frogs and snails, and none of them will run away. Stop beside one to say hello, fly in a circle around it to see its happy trick, or land on its back for a ride.
 
 There is no score and no timer. Sound on is nicer.
 

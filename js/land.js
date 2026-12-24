@@ -28,7 +28,7 @@ export const FALL = V(-50, 3, 5);
 const N = 264, HALF = 340;
 export class World {
   constructor(o = {}) {
-    this.r = rng(20261); this.cells = new Map(); this.solid = []; this.clocks = []; this.taken = []; this.scene = new THREE.Group(); this.shadow = new THREE.Scene(); this.lite = o.lite; this.H = new Float32Array((N + 1) ** 2);
+    this.r = rng(20261); this.cells = new Map(); this.solid = []; this.clocks = []; this.taken = []; this.alive = []; this.scene = new THREE.Group(); this.shadow = new THREE.Scene(); this.lite = o.lite; this.H = new Float32Array((N + 1) ** 2);
     this.m = { solid: S.solidMat(), big: S.strokeMat(260), leafy: S.strokeMat(150), leaf: S.leafMat(240), crown: S.leafMat(600), fallen: S.leafMat(100), grass: S.grassMat(o.lite ? 105 : 150), sward: S.grassMat(o.lite ? 42 : 60), dab: S.strokeMat(o.lite ? 90 : 130) };
   }
   height(x, z) {
@@ -187,20 +187,23 @@ export class World {
   file(s) { const c = s.c || s.log || s, r = s.log ? s.len + s.R : s.r ? s.big : Math.max(...s.s) + 1; s.cells = []; for (let i = Math.floor((c.x - r) / 20); i <= Math.floor((c.x + r) / 20); i++) for (let j = Math.floor((c.z - r) / 20); j <= Math.floor((c.z + r) / 20); j++) { const k = i * 1000 + j; (this.grid.get(k) || this.grid.set(k, []).get(k)).push(s); s.cells.push(k); } }
   unfile(s) { for (const k of s.cells || []) { const a = this.grid.get(k), i = a.indexOf(s); if (i >= 0) a.splice(i, 1); } }
   around(p) { return this.grid.get(Math.floor(p.x / 20) * 1000 + Math.floor(p.z / 20)) || []; }
+  // the same for something r wide, which may reach into the next squares
+  about(p, r) { const a = Math.floor((p.x - r) / 20), b = Math.floor((p.x + r) / 20), c = Math.floor((p.z - r) / 20), d = Math.floor((p.z + r) / 20); if (a === b && c === d) return this.around(p); const all = new Set(); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) for (const s of this.grid.get(i * 1000 + j) || []) all.add(s); return all; }
   // push p out of whatever it is in; returns the surface it rests against
-  collide(p, rad, vy = 0) {
-    let hit = null; const touch = (n, s) => { if (!hit || n.y > hit.n.y) hit = { n, s }; };
-    for (const s of this.around(p)) {
+  collide(p, rad, vy = 0, riding = null) { // riding: on whose back she is. It finds the way, so nothing else can push her off, and she keeps hold
+    let hit = null, who = null; const touch = (n, s) => { who ||= s.who; if (!hit || n.y > hit.n.y) hit = { n, s }; };
+    for (const s of this.alive.length ? this.around(p).concat(this.alive) : this.around(p)) {
+      if (riding && s.who !== riding) continue;
       if (s.log) { const q = p.clone().sub(s.log), a = q.dot(s.ax); if (Math.abs(a) > s.len + rad) continue; q.addScaledVector(s.ax, -a); const d = q.length(), mid = (s.r + s.R) / 2; if (d < s.r - rad || d > s.R + rad) continue; q.normalize(); if (d > mid) { p.addScaledVector(q, s.R + rad - d); touch(q.clone(), s); } else { p.addScaledVector(q, s.r - rad - d); touch(q.clone().negate(), s); } }
       else if (s.r) { if (p.y < s.y0 || p.y > s.y1) continue; const o = s.off ? s.off(p) : 0, dx = p.x - s.x - (o ? Math.sin(s.ta) * o : 0), dz = p.z - s.z - (o ? Math.cos(s.ta) * o : 0), d = Math.hypot(dx, dz), R = s.r(p) + rad; if (d > R || d < 1e-4) continue; p.x += dx / d * (R - d); p.z += dz / d * (R - d); touch(V(dx / d, 0, dz / d), s); }
       else {
-        const q = p.clone().sub(s.c); if (s.R) q.applyMatrix4(s.R); const a = s.s[0] + rad, b = s.s[1] + rad * .9, c = s.s[2] + rad, e = V(q.x / a, q.y / b, q.z / c), l = e.length(); if (l >= 1 || l < 1e-4) continue;
+        const q = p.clone().sub(s.c); if (s.R) q.applyMatrix4(s.R); const a = s.s[0] + rad, b = s.s[1] + rad * .9, c = s.s[2] + rad, e = V(q.x / a, q.y / b, q.z / c), l = e.length(); if (l >= (riding ? 1.05 : 1) || l < 1e-4) continue;
         if (s.half && q.y < 0) { if (q.y > -rad) { p.y = s.c.y - rad; touch(V(0, -1, 0), s); } continue; }
         if (s.top) { if (vy > .6 || q.y < b * .15) continue; p.y = s.c.y + b * Math.sqrt(Math.max(0, 1 - e.x * e.x - e.z * e.z)); touch(V(0, 1, 0), s); continue; }
-        const g = V(e.x / a, e.y / b, e.z / c), k = (1 - l) * l / g.lengthSq(), n = g.clone().normalize(), mv = g.multiplyScalar(k); if (s.R) { const back = s.R.clone().invert(); mv.transformDirection ? mv.applyMatrix4(back) : 0; n.applyMatrix4(back); } p.add(mv); touch(n, s);
+        const g = V(e.x / a, e.y / b, e.z / c), k = (1 - l) * l / g.lengthSq(), n = g.clone().normalize(), mv = g.multiplyScalar(k); if (s.R) { const back = s.R.clone().invert(); mv.transformDirection ? mv.applyMatrix4(back) : 0; n.applyMatrix4(back); } if (s.who && n.y > (riding ? .1 : .60) && vy <= .6) { p.y = s.c.y + b * Math.sqrt(Math.max(0, 1 - e.x * e.x - e.z * e.z)); touch(V(0, 1, 0), s); continue; } /* sitting on an animal's back */ if (l >= 1) continue; p.add(mv); touch(n, s);
       }
     }
     const w = this.water(p.x, p.z), g = Math.max(this.y(p.x, p.z), w ?? -99); if (p.y < g + rad * .9) { p.y = g + rad * .9; touch(w != null && w >= g - .01 ? V(0, 1, 0) : this.n(p.x, p.z), { ground: true, water: w != null && w >= g - .01 }); }
-    return hit;
+    if (hit) hit.who = who; return hit;
   }
 }

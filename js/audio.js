@@ -60,11 +60,15 @@ export class Sound {
   phrase(t) { const s = this.tune(), n = 2 + Math.floor(Math.random() * 3); let i = Math.floor(Math.random() * s.length), at = t + .05; for (let k = 0; k < n; k++) { this.pluck(s[i], at, .09 + .07 * Math.random()); if (this.w[1] > .5 && k === n - 1) this.bell(s[i], at + .5, .018); at += [.38, .55, .76, 1.1][Math.floor(Math.random() * 4)]; i = Math.max(0, Math.min(s.length - 1, i + [-2, -1, 1, 1, 2][Math.floor(Math.random() * 5)])); } }
 
   near(what, k) { // something stirs close by
-    if (this.every(what, { rustle: .22, hop: .16, plop: .3, bird: .8, puff: .3 }[what] || .2)) return; const t = this.ac.currentTime + .01, v = k * k;
+    if (this.every(what, { rustle: .22, hop: .16, plop: .3, bird: .8, puff: .3, hello: .7, chirp: 1.5, croak: .9, snuffle: .6 }[what] || .2)) return; const t = this.ac.currentTime + .01, v = k * k;
     if (what === 'rustle') for (let i = 0; i < 5; i++) this.burst(t + i * .04 + Math.random() * .03, 2400 + Math.random() * 2400, .8, .07 * v * (1 - i * .15), .07, .2, .012);
     else if (what === 'hop') { this.tone(t, 130, 64, .16 * v, .12, .2); this.burst(t, 1900, .8, .05 * v, .08); }
     else if (what === 'plop') { this.tone(t, 420, 130, .24 * v, .16, .5); this.tone(t + .09, 260, 720, .10 * v, .11, .6); this.burst(t, 1500, .7, .2 * v, .28, .4, .006); }
     else if (what === 'bird') { for (let i = 0; i < 7; i++) this.burst(t + i * .07, 900, .7, .09 * v * (1 - i * .1), .05, .2, .015); this.bird(t + .1); }
+    else if (what === 'hello') { const s = this.tune(), i = 3 + Math.floor(Math.random() * 3); this.pluck(s[i], t, .10 + .06 * v, 1); this.pluck(s[Math.min(s.length - 1, i + 2)], t + .13, .10 + .06 * v, 1); this.bell(s[Math.min(s.length - 1, i + 2)], t + .16, .018); }
+    else if (what === 'chirp') this.bird(t);
+    else if (what === 'croak') { this.tone(t, 205, 168, .075 * v, .10, .5, .012); this.tone(t + .15, 236, 186, .085 * v, .14, .5, .012); }
+    else if (what === 'snuffle') for (let i = 0; i < 4; i++) this.burst(t + i * .11, 700 + 260 * (i % 2), 1.6, .05 * v, .06, .15, .02);
     else if (what === 'puff') { this.burst(t, 1800, .4, .10, .7, .6, .10); this.bell(9, t + .1, .02); this.bell(11, t + .3, .02); this.bell(13, t + .55, .016); }
   }
   drop() { if (this.every('drop', .12)) return; const t = this.ac.currentTime, f = 480 + Math.random() * 380; this.tone(t, f, f * 1.9, .05, .09, .8); }
