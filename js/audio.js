@@ -76,6 +76,12 @@ export class Sound {
   settle() { if (!this.ready) return; const t = this.ac.currentTime; this.pluck(8, t + .02, .13, 1.2); this.pluck(5, t + .30, .11, 1.2); }
   point(i) { if (this.ready) this.pluck([5, 7, 9][i], this.ac.currentTime + .01, .11, 1.2); }
   open() { if (!this.ready) return; const t = this.ac.currentTime; [3, 5, 8, 10].forEach((n, i) => this.pluck(n, t + .05 + i * .24, .22 - i * .03, 1.1)); this.home = false; }
+  // one of eight notes, low to high, from the land she is in; soft adds the sound of a finger pressing earth
+  chime(i, v = 1, soft) { if (!this.ready) return; const t = this.ac.currentTime + .005, n = this.tune()[i]; if (soft) { this.tone(t, 150, 80, .12, .09, .2); this.burst(t, 900, .9, .06, .07); this.pluck(n, t + .03, .16 * v, 1); } else { this.pluck(n, t, .15 * v, 1.1); this.bell(n, t, .045 * v); } this.nextPluck = Math.max(this.nextPluck || 0, t + 6); }
+  brush() { if (this.every('brush', .075)) return; this.burst(this.ac.currentTime, 2200 + Math.random() * 1400, .7, .011 + .008 * Math.random(), .09, .1, .025); }
+  stir(v) { if (v < .04 || this.every('stir', .11)) return; const t = this.ac.currentTime; this.burst(t, 520 + 380 * v, .8, .035 * v, .16, .3, .05); if (Math.random() < .16 * v) { const s = this.tune(); this.bell(s[2 + Math.floor(Math.random() * 6)], t, .014); } }
+  pour() { if (!this.ready) return; const t = this.ac.currentTime, s = this.tune(); for (let i = 0; i < 6; i++) this.burst(t + i * .07, 3800 - i * 260, .8, .018, .10, .5, .03); [6, 4, 3].forEach((k, i) => this.bell(s[k], t + .35 + i * .12, .022)); }
+  gift() { if (!this.ready) return; const t = this.ac.currentTime + .02, s = this.tune(); [0, 2, 4, 6, 7].forEach((k, i) => { this.pluck(s[k], t + i * .16, .20 - i * .015, 1.1); if (i > 1) this.bell(s[k], t + .06 + i * .16, .030); }); this.nextPluck = t + 6; }
   tick() { if (this.ready) this.pluck(7, this.ac.currentTime, .06, .5); }
   place1() { if (!this.ready) return; const t = this.ac.currentTime, s = this.tune(), i = Math.floor(Math.random() * 4) + 2; this.tone(t, 190, 95, .14, .09, .25); this.burst(t, 1200, .9, .08, .06); this.pluck(s[i], t + .05, .20); this.bell(s[i], t + .12, .025); }
   grow() { if (!this.ready) return; const t = this.ac.currentTime, s = this.tune(); s.forEach((n, i) => { this.tone(t + i * .15, 180 + i * 12, 100, .08, .08, .2); this.pluck(n, t + .05 + i * .15, .19 - i * .008, 1); }); this.bell(s.at(-1), t + 1.3, .05); this.nextPluck = t + 6; }

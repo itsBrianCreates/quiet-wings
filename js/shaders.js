@@ -91,7 +91,12 @@ const mat = (vs, fs, o = {}) => {
 const SOLID_VS = /* glsl */`
 attribute vec3 aCol; attribute vec4 aK; varying vec3 vN, vW, vC, vL; varying vec4 vK;
 void main(){
-  vec4 w=modelMatrix*vec4(position,1.); vL=position; vN=mat3(modelMatrix)*normal; vC=aCol; vK=aK;
+#ifdef USE_INSTANCING
+  mat4 X=modelMatrix*instanceMatrix;
+#else
+  mat4 X=modelMatrix;
+#endif
+  vec4 w=X*vec4(position,1.); vL=position; vN=mat3(X)*normal; vC=aCol; vK=aK;
   if(aK.z>6.5&&aK.z<7.5) w.xyz+=sway(w.xyz,aK.x);
   vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w;
 }`;
@@ -316,6 +321,10 @@ void main(){ float t=fract(uTime*.085+iK), s=mix(.35,1.9,t); vec3 o=(modelMatrix
 /* glsl */`varying vec2 vUv; varying float vA; varying vec3 vC; void main(){ vec4 b=texture2D(uBrush,vUv); gl_FragColor=vec4(vC*(.86+.28*b.g),b.r*vA); }`, over);
 // a soft shade on the ground under an animal
 export const shadeMat = () => mat(`varying vec2 vQ; varying float vF; void main(){ vQ=position.xz; vec4 w=modelMatrix*vec4(position,1.); vF=exp(-distance(w.xyz,uEye)*.012); gl_Position=projectionMatrix*viewMatrix*w; gl_Position.z-=.0004*gl_Position.w; }`, `varying vec2 vQ; varying float vF; void main(){ float n=texture2D(uNoise,vQ*.3).a; gl_FragColor=vec4(uDkA*.35,smoothstep(1.,.25,length(vQ)+(n-.5)*.3)*.55*vF); }`, over);
+// a sheet of paper with somebody's painting on it: never blurred by the brush, a little darker in the evening
+export const sheetMat = map => mat(`varying vec2 vUv; varying vec3 vW, vN; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*w; }`, `uniform sampler2D uMap; varying vec2 vUv; varying vec3 vW, vN; void main(){ vec3 c=texture2D(uMap,vUv).rgb; if(!gl_FrontFacing) c=vec3(.93,.89,.80); c*=mix(vec3(1.),vec3(.80,.80,.90),uDusk)*(.94+.06*shadowAt(vW+normalize(vN)*.2,.0012)); gl_FragColor=vec4(air(c,vW),.02); }`, { uniforms: { uMap: { value: map } } });
+// a pot of fairy dust, being stirred
+export const potMat = map => mat(`varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`, `uniform sampler2D uMap; uniform float uGlow; varying vec2 vUv; varying vec3 vW; void main(){ vec2 q=vUv*2.-1.; float r=length(q); vec3 c=texture2D(uMap,vUv).rgb; vec4 n=texture2D(uNoise,vUv*.9+uTime*.01); c*=.90+.22*n.b; float s=step(.955,fract(sin(dot(floor(vUv*46.),vec2(12.99,78.23)))*43758.5+uTime*.35)); vec2 g=fract(vUv*46.)-.5; c+=s*smoothstep(.34,.0,length(g))*uGlow*vec3(1.,.96,.86); c*=mix(1.,.62,smoothstep(.82,1.,r)); c+=.10*smoothstep(.10,.0,abs(r-.90))*vec3(1.); gl_FragColor=vec4(air(c*mix(1.02,.98,uDusk),vW),.05); }`, { uniforms: { uMap: { value: map }, uGlow: { value: 0 } } });
 // Lifted off her picture and drawn above the sheet, she needs a true edge: there the alpha is how much of her covers the paper, not the size of the brush.
 export const lifted = (on, wings, dust) => {
   U.uPage.value.x = on ? 1 : 0; for (const m of wings) { m.blendSrcAlpha = on ? THREE.OneFactor : THREE.ZeroFactor; m.blendDstAlpha = on ? THREE.OneMinusSrcAlphaFactor : THREE.ConstantAlphaFactor; }
